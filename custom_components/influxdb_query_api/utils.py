@@ -18,6 +18,14 @@ class SecurityValidator:
     DOMAIN_PATTERN = re.compile(r'^[a-zA-Z0-9_]+$')
     ENTITY_PATTERN = re.compile(r'^[a-zA-Z0-9_]+$')
     BUCKET_PATTERN = re.compile(r'^[a-zA-Z0-9_-]+$')
+    # Time values are inserted unquoted into range(), so only accept a Flux
+    # duration (-1h, -1h30m), now() or an RFC3339 time literal.
+    TIME_PATTERN = re.compile(
+        r'now\(\)'
+        r'|-?(\d+(ns|us|ms|s|mo|m|h|d|w|y))+'
+        r'|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})',
+        re.ASCII,
+    )
 
     # Dangerous patterns that should never appear in user input
     DANGEROUS_PATTERNS = [
@@ -184,7 +192,7 @@ class SecurityValidator:
             Tuple of (validated_start, validated_stop)
 
         Raises:
-            ValueError: If time range contains dangerous patterns
+            ValueError: If a time value is not a duration, now() or an RFC3339 time
         """
         if not range_start or not range_stop:
             raise ValueError("Time range parameters cannot be empty")
@@ -192,20 +200,11 @@ class SecurityValidator:
         if not isinstance(range_start, str) or not isinstance(range_stop, str):
             raise ValueError("Time range parameters must be strings")
 
-        # Check for dangerous patterns
         for param in [range_start, range_stop]:
-            param_lower = param.lower()
-
-            # Check for obvious injection attempts
-            dangerous_keywords = [
-                'import', 'from(', 'buckets(', 'drop(', 'delete(',
-                'org(', 'token(', 'exec(', 'eval(', 'system(',
-                'javascript:', 'data:', 'vbscript:', 'file:', 'ftp:', 'http:', 'https:'
-            ]
-
-            for keyword in dangerous_keywords:
-                if keyword in param_lower:
-                    raise ValueError(f"Potentially dangerous pattern detected in time range: {keyword}")
+            if not cls.TIME_PATTERN.fullmatch(param):
+                raise ValueError(
+                    "Invalid time value. Use a duration (e.g. -1h), now() or an RFC3339 time"
+                )
 
         return range_start, range_stop
 

@@ -228,8 +228,9 @@ This tells the card to request data from this API instead of Home Assistant's Re
 | Case                 | Response                            |
 |----------------------|-------------------------------------|
 | No matching data     | `[]`                                |
-| Invalid entity       | `[]`                                |
-| Missing parameters   | HTTP 400 Bad Request                |
+| Unknown entity       | `[]`                                |
+| Invalid entity ID or time value | HTTP 400 Bad Request     |
+| No InfluxDB v2 config | HTTP 503 Service Unavailable       |
 | InfluxDB unavailable | HTTP 500 Internal Server Error      |
 | Internal error       | HTTP 500 + detailed error log in HA |
 

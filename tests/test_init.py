@@ -51,3 +51,26 @@ class TestResolveInfluxDBConf:
         stripped = {"include": {"entity_globs": ["sensor.*"]}}
 
         assert resolve_influxdb_conf(_hass(), stripped) is None
+
+
+class TestInfluxDBQueryView:
+    async def test_invalid_time_value_returns_400(self):
+        """Validation errors are reported as 400, not 500 (issue #2)."""
+        from custom_components.influxdb_query_api import InfluxDBQueryView
+
+        view = InfluxDBQueryView(_hass(_entry(V2_ENTRY_DATA)), {})
+        request = Mock(query={"start": '-1h) |> to(bucket: "other"', "end": "now()"})
+
+        response = await view.get(request, "sensor.x")
+
+        assert response.status == 400
+        assert b"Invalid time value" in response.body
+
+    async def test_missing_config_returns_503(self):
+        from custom_components.influxdb_query_api import InfluxDBQueryView
+
+        view = InfluxDBQueryView(_hass(), {})
+
+        response = await view.get(Mock(query={}), "sensor.x")
+
+        assert response.status == 503

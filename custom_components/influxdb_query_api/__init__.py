@@ -55,5 +55,8 @@ class InfluxDBQueryView(http.HomeAssistantView):
         start = request.query.get("start", "-1h")
         end = request.query.get("end", "now()")
 
-        data = await run_flux_query(conf, entity_id, start, end)
+        try:
+            data = await run_flux_query(conf, entity_id, start, end)
+        except ValueError as e:
+            return self.json_message(str(e), HTTPStatus.BAD_REQUEST)
         return self.json(data)
