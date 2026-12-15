@@ -195,6 +195,22 @@ class TestSecurityValidator:
             with pytest.raises(ValueError, match="Invalid time value"):
                 SecurityValidator.validate_time_range("-1h", value)
 
+    def test_validate_aggregation(self):
+        """every/fn are allowlisted; fn defaults to mean (issue #3)."""
+        assert SecurityValidator.validate_aggregation(None, None) == (None, None)
+        assert SecurityValidator.validate_aggregation("5m", None) == ("5m", "mean")
+        assert SecurityValidator.validate_aggregation("1h30m", "max") == ("1h30m", "max")
+        assert SecurityValidator.validate_aggregation("1mo", "min") == ("1mo", "min")
+
+        with pytest.raises(ValueError, match="fn requires every"):
+            SecurityValidator.validate_aggregation(None, "max")
+        for every in ["", "-5m", "5", "5m\n", "5m, fn: (t) => t", "now()"]:
+            with pytest.raises(ValueError, match="Invalid every"):
+                SecurityValidator.validate_aggregation(every, None)
+        for fn in ["sum", "mean ", "(t) => t"]:
+            with pytest.raises(ValueError, match="Invalid fn"):
+                SecurityValidator.validate_aggregation("5m", fn)
+
     def test_validate_query_parameters_valid_cases(self):
         """Test validation of complete parameter sets."""
         params = {

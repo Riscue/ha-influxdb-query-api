@@ -121,6 +121,10 @@ GET /api/influxdb_query_api/query/{entity_id}?start={start}&end={end}
 | `entity_id` | string | The Home Assistant entity ID                           |    ✅     | `sensor.living_room_temp` |
 | `start`     | string | ISO 8601 datetime string (UTC or with timezone offset) |    ✅     | `2025-01-10T12:00:00Z`    |
 | `end`       | string | ISO 8601 datetime string (UTC or with timezone offset) |    ✅     | `2025-01-10T13:00:00Z`    |
+| `every`     | string | Aggregate into windows of this duration                |          | `5m`                      |
+| `fn`        | string | Aggregate function with `every`: `mean` (default), `min` or `max` |  | `max`              |
+
+With `every`, the response is capped at 20000 points; a request that would return more gets HTTP 400, so use a larger `every`.
 
 ### Example Request (for External Usage)
 
