@@ -136,6 +136,17 @@ class TestSecurityValidator:
         assert start == "2025-01-10T00:00:00Z"
         assert stop == "2025-01-10T23:59:59Z"
 
+    def test_validate_time_range_accepts_allowlisted_formats(self):
+        """Durations, now() and RFC3339 times (as sent by trend-analysis-card) are accepted."""
+        for value in [
+            "-1h", "-30d", "-1h30m", "-2mo", "1y", "-500ms",
+            "now()",
+            "2026-12-15T18:00:00Z",
+            "2026-12-15T18:00:00.000Z",
+            "2026-12-15T21:00:00+03:00",
+        ]:
+            assert SecurityValidator.validate_time_range(value, "now()") == (value, "now()")
+
     def test_validate_time_range_invalid_cases(self):
         """Test validation rejects dangerous time ranges."""
         # Empty values
@@ -164,8 +175,25 @@ class TestSecurityValidator:
         ]
 
         for dangerous_input in dangerous_inputs:
-            with pytest.raises(ValueError, match="Potentially dangerous pattern"):
+            with pytest.raises(ValueError, match="Invalid time value"):
                 SecurityValidator.validate_time_range(dangerous_input, "now()")
+
+    def test_validate_time_range_rejects_flux_injection(self):
+        """Values that close range() and append Flux are rejected (issue #2)."""
+        for value in [
+            '-1h) |> yield(name: "a")\nfrom (bucket: "_monitoring") |> range(start: -1h',
+            '-1h) |> to(bucket: "other", org: "home"',
+            '-1h) |> map(fn: (r) => ({r with _value: 1})',
+            "-1h\n",
+            "-1h ",
+            "-\u0661h",
+            "now() ",
+            "2026-12-15",
+        ]:
+            with pytest.raises(ValueError, match="Invalid time value"):
+                SecurityValidator.validate_time_range(value, "now()")
+            with pytest.raises(ValueError, match="Invalid time value"):
+                SecurityValidator.validate_time_range("-1h", value)
 
     def test_validate_query_parameters_valid_cases(self):
         """Test validation of complete parameter sets."""
