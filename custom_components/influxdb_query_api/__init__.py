@@ -1,3 +1,5 @@
+from http import HTTPStatus
+
 import homeassistant.helpers.config_validation as cv
 from homeassistant.components import http
 from homeassistant.core import HomeAssistant
@@ -12,12 +14,26 @@ CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType):
-    if INFLUXDB_CONF_DOMAIN not in config:
-        return False
-
-    conf = config[INFLUXDB_CONF_DOMAIN]
-    hass.http.register_view(InfluxDBQueryView(conf))
+    yaml_conf = config.get(INFLUXDB_CONF_DOMAIN) or {}
+    hass.http.register_view(InfluxDBQueryView(hass, yaml_conf))
     return True
+
+
+def resolve_influxdb_conf(hass: HomeAssistant, yaml_conf: dict) -> dict | None:
+    """Return InfluxDB v2 connection settings.
+
+    Since HA 2026.x the core InfluxDB integration keeps its connection settings
+    in a config entry and strips them from the `influxdb:` YAML block. Prefer the
+    entry and fall back to YAML for older HA versions.
+    """
+    for entry in hass.config_entries.async_entries(INFLUXDB_CONF_DOMAIN):
+        if entry.disabled_by is None and entry.data.get("api_version") == "2":
+            return dict(entry.data)
+
+    if yaml_conf.get("token"):
+        return yaml_conf
+
+    return None
 
 
 class InfluxDBQueryView(http.HomeAssistantView):
@@ -25,12 +41,19 @@ class InfluxDBQueryView(http.HomeAssistantView):
     name = f"api:{DOMAIN}"
     requires_auth = True
 
-    def __init__(self, conf):
-        self.conf = conf
+    def __init__(self, hass: HomeAssistant, yaml_conf: dict):
+        self.hass = hass
+        self.yaml_conf = yaml_conf
 
     async def get(self, request, entity_id):
+        conf = resolve_influxdb_conf(self.hass, self.yaml_conf)
+        if conf is None:
+            return self.json_message(
+                "No InfluxDB v2 configuration found", HTTPStatus.SERVICE_UNAVAILABLE
+            )
+
         start = request.query.get("start", "-1h")
         end = request.query.get("end", "now()")
 
-        data = await run_flux_query(self.conf, entity_id, start, end)
+        data = await run_flux_query(conf, entity_id, start, end)
         return self.json(data)

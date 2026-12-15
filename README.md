@@ -96,7 +96,7 @@ Add the following to your `configuration.yaml`:
 influxdb_query_api:
 ```
 
-That's it! The integration uses your existing InfluxDB v2 configuration automatically.
+That's it! The integration uses your existing InfluxDB v2 configuration automatically. On Home Assistant 2026.x and later it reads the connection settings (URL, token, organization, bucket) from the InfluxDB integration's config entry (Settings → Devices & Services). On older versions it reads them from the `influxdb:` block in `configuration.yaml`.
 
 > **Note:** No additional authentication setup or UI configuration is required.
 

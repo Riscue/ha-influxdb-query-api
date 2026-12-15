@@ -67,6 +67,30 @@ class TestInfluxDBConnectionManager:
         assert client == mock_client
 
     @patch('custom_components.influxdb_query_api.influxdb_client.InfluxDBClient')
+    def test_create_client_from_config_entry_data(self, mock_client_class):
+        """Config entry data carries a full url and optional CA cert instead of host/port/ssl."""
+        manager = InfluxDBConnectionManager({
+            "api_version": "2",
+            "url": "https://influx.local:8086",
+            "token": "test-token",
+            "organization": "test-org",
+            "bucket": "test-bucket",
+            "verify_ssl": False,
+            "ssl_ca_cert": "/config/influx_ca.pem",
+        })
+
+        manager._create_client()
+
+        mock_client_class.assert_called_once_with(
+            url="https://influx.local:8086",
+            token="test-token",
+            org="test-org",
+            timeout=10000,
+            verify_ssl=False,
+            ssl_ca_cert="/config/influx_ca.pem"
+        )
+
+    @patch('custom_components.influxdb_query_api.influxdb_client.InfluxDBClient')
     def test_initialize_pool_success(self, mock_client_class, manager):
         """Test successful pool initialization."""
         mock_clients = []
