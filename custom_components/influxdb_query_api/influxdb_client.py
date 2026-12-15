@@ -43,7 +43,9 @@ class InfluxDBConnectionManager:
         self._lock = threading.Lock()
         self._initialized = False
 
-        # Extract configuration
+        # Extract configuration. Config entries (HA 2026.x+) carry a full `url`;
+        # legacy YAML carries host/port/ssl.
+        self.url = config.get("url")
         self.host = config.get("host", "localhost")
         self.port = config.get("port", "8086")
         self.token = config.get("token", "")
@@ -54,21 +56,30 @@ class InfluxDBConnectionManager:
         self.timeout = config.get("timeout", 10000)  # milliseconds
         self.enable_ssl = config.get("ssl", False)
         self.verify_ssl = config.get("verify_ssl", True)
+        self.ssl_ca_cert = config.get("ssl_ca_cert")
 
     def _create_client(self) -> InfluxDBClient:
         """Create a new InfluxDB client with current configuration."""
-        protocol = "https" if self.enable_ssl else "http"
-        url = f"{protocol}://{self.host}:{self.port}"
+        if self.url:
+            url = self.url
+        else:
+            protocol = "https" if self.enable_ssl else "http"
+            url = f"{protocol}://{self.host}:{self.port}"
+
+        kwargs = {}
+        if self.ssl_ca_cert:
+            kwargs["ssl_ca_cert"] = self.ssl_ca_cert
 
         client = InfluxDBClient(
             url=url,
             token=self.token,
             org=self.organization,
             timeout=self.timeout,
-            verify_ssl=self.verify_ssl
+            verify_ssl=self.verify_ssl,
+            **kwargs
         )
 
-        _LOGGER.debug(f"Created new InfluxDB client: {self.host}:{self.port}")
+        _LOGGER.debug(f"Created new InfluxDB client: {url}")
         return client
 
     def _initialize_pool(self):
