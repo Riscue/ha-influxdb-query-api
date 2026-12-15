@@ -111,6 +111,36 @@ class TestInfluxDBService:
         assert result[0]["time"] == "2025-01-10T12:00:00Z"
         assert result[0]["value"] == 25.5
 
+    def test_build_safe_query_with_aggregation(self):
+        """every/fn add aggregateWindow and a point cap (issue #3)."""
+        query = _build_safe_query("homeassistant", "sensor", "temperature", "-1y", "now()", "1h", "max")
+
+        assert query.endswith('''
+    |> aggregateWindow(every: 1h, fn: max, createEmpty: false)
+    |> limit(n: 20001)''')
+
+    @patch('custom_components.influxdb_query_api.influxdb_service.get_connection_manager')
+    @pytest.mark.asyncio
+    async def test_run_flux_query_rejects_too_many_aggregated_points(self, mock_get_manager, config, mock_manager):
+        mock_get_manager.return_value = mock_manager
+        mock_manager.execute_query.return_value = [{"time": "t", "value": 1}] * 20001
+
+        with pytest.raises(ValueError, match="use a larger every"):
+            await run_flux_query(config, 'sensor.temperature', '-1y', 'now()', '1s')
+
+    @patch('custom_components.influxdb_query_api.influxdb_service.get_connection_manager')
+    @pytest.mark.asyncio
+    async def test_run_flux_query_without_every_is_unchanged(self, mock_get_manager, config, mock_manager):
+        """Raw queries get neither aggregateWindow nor the cap."""
+        mock_get_manager.return_value = mock_manager
+        mock_manager.execute_query.return_value = [{"time": "t", "value": 1}] * 20001
+
+        result = await run_flux_query(config, 'sensor.temperature', '-1y', 'now()')
+
+        assert len(result) == 20001
+        query = mock_manager.execute_query.call_args[0][0]
+        assert "aggregateWindow" not in query and "limit" not in query
+
     @patch('custom_components.influxdb_query_api.influxdb_service.SecurityValidator')
     @pytest.mark.asyncio
     async def test_run_flux_query_validation_error(self, mock_validator, config):

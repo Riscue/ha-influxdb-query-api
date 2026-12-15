@@ -26,6 +26,8 @@ class SecurityValidator:
         r'|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})',
         re.ASCII,
     )
+    EVERY_PATTERN = re.compile(r'(\d+(ns|us|ms|s|mo|m|h|d|w|y))+', re.ASCII)
+    AGGREGATE_FUNCTIONS = ('mean', 'min', 'max')
 
     # Dangerous patterns that should never appear in user input
     DANGEROUS_PATTERNS = [
@@ -207,6 +209,35 @@ class SecurityValidator:
                 )
 
         return range_start, range_stop
+
+    @classmethod
+    def validate_aggregation(cls, every: Optional[str], fn: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
+        """
+        Validate aggregateWindow parameters.
+
+        Args:
+            every: Window duration (e.g. 5m), or None for raw points
+            fn: Aggregate function, defaults to mean
+
+        Returns:
+            Tuple of (every, fn), or (None, None) when not aggregating
+
+        Raises:
+            ValueError: If every or fn is invalid, or fn is given without every
+        """
+        if every is None:
+            if fn is not None:
+                raise ValueError("fn requires every")
+            return None, None
+
+        if not isinstance(every, str) or not cls.EVERY_PATTERN.fullmatch(every):
+            raise ValueError("Invalid every. Use a positive duration (e.g. 5m, 1h)")
+
+        fn = fn or 'mean'
+        if fn not in cls.AGGREGATE_FUNCTIONS:
+            raise ValueError(f"Invalid fn. Use one of: {', '.join(cls.AGGREGATE_FUNCTIONS)}")
+
+        return every, fn
 
     @classmethod
     def validate_query_parameters(cls, params: Dict[str, Any]) -> Dict[str, Any]:
